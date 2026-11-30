@@ -366,7 +366,7 @@ def titelbild(o):
         d = info.get("datum", "")
         wann = f", Aufnahme {d[5:7]}/{d[:4]}" if len(d) >= 7 else ""
         rechte = info.get("copyright") or "© Google"
-        unter = f"Straßenansicht · Google Street View{wann} · {rechte}"
+        unter = f"Straßenansicht · Google Street View{wann} · {rechte}".replace("© ", "©\u00a0").replace(" Google", "\u00a0Google")
     else:
         return None
     mime = "image/png" if p.lower().endswith(".png") else "image/jpeg"
