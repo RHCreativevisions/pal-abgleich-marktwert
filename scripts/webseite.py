@@ -37,6 +37,9 @@ def baue_web(r, pdf_name=None):
     foto = b64(mk["berater_foto"])
     logo_hell = b64(mk["logo_hell"])
     logo_navy = b64(mk["logo_dunkel"])
+    tb = B.titelbild(o)
+    titelbild = (f'<figure class="titelbild"><img src="data:{tb[2]};base64,{tb[0]}" alt="Ansicht {E(adresse)}">'
+                 f'<figcaption>{E(tb[1])}</figcaption></figure>') if tb else ""
 
     s_alle = r["seg_alle"]
     zeilen = [("Ihre Vergleichsgruppe", f"{typ['kurz']}, Bj. {r['bj_label']}, {r['lage_kurz']} · {seg[0]} Verk.",
@@ -93,6 +96,7 @@ def baue_web(r, pdf_name=None):
     <div class="kicker">{E(mk["methode"])} · amtliche Vergleichsdaten {beispiel}</div>
     <h1>Was Ihr Haus in {E(o["ortsteil"])} heute wert ist</h1>
     <p class="objekt">{E(typ["name"])} · {E(adresse)}, {E(ort)}<br>Baujahr {o["baujahr"]} · {eur(o["wohnflaeche"])} m² Wohnfläche · {eur(o["grundstueck"])} m² Grundstück</p>
+    {titelbild}
     <div class="wertkarte">
       <div class="label">Marktwert-Spanne</div>
       <div class="spanne"><em>{eur(r["unten"])} €</em> <span>bis</span> <em>{eur(r["oben"])} €</em></div>

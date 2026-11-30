@@ -9,10 +9,12 @@ Ein Claude-Skill, der aus wenigen Angaben zu einem Haus eine Marktwert-Einschät
 ## Was drinsteht
 
 - **Spanne, Mittelwert und Startpreis** auf der ersten Seite
+- **Straßenansicht des Hauses** (Google Street View, optional) auf dem Deckblatt, vorher von Claude auf Verpixelung, Verdeckung und falsches Haus geprüft. Braucht einen eigenen `GOOGLE_MAPS_API_KEY`
 - **Bodenrichtwert** der Adresse, live vom Geoportal Berlin, mit Verlauf seit 2024 und Karte der Nachbarzonen
 - **Amtliche Vergleichsgruppen** aus dem Immobilienmarktbericht des Gutachterausschusses, passend zu Bauart, Baujahr und Wohnlage, mit Anzahl der Verkäufe
 - **Jede Anpassung offen** (Grundstück, Größe, Zustand) und die Aufteilung in Boden und Gebäude
 - **Startpreis** knapp unter runden Suchgrenzen der Portale
+- **Eigene Zahl des Beraters** über `preis_vorgabe`, offen als Anpassung ausgewiesen
 - **Kontakt-Button** mit Foto, WhatsApp mit vorausgefülltem Text und Telefon
 - **Quellen und Hinweis**, dass es kein Gutachten ist
 
@@ -29,6 +31,7 @@ Danach in Claude Code einfach schreiben, z. B. „Mach eine Marktwert-Einschätz
 **Ohne Claude**
 
 ```bash
+python3 scripts/strassenansicht.py objekte/beispiel_kladow.json   # optional, braucht GOOGLE_MAPS_API_KEY und Hausnummer
 python3 scripts/bewertung.py objekte/beispiel_kladow.json
 python3 scripts/webseite.py  objekte/beispiel_kladow.json
 ```

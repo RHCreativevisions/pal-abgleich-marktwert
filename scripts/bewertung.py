@@ -172,8 +172,19 @@ def bewerte(o):
         schritte.append({"text": a["text"], "prozent": float(a["prozent"])})
 
     faktor = 1 + sum(s["prozent"] for s in schritte) / 100
+    # Preis-Vorgabe des Beraters: Wer den Markt vor Ort kennt, darf die Mitte setzen. Die Differenz
+    # steht als eigene, offen ausgewiesene Anpassung im Dokument, damit der Rechenweg aufgeht.
+    vorgabe = o.get("preis_vorgabe")
+    if vorgabe:
+        p_ber = (vorgabe / (ausgang * faktor) - 1) * 100
+        if abs(p_ber) > 10:
+            print(f"Achtung: Preis-Vorgabe weicht um {p_ber:+.1f} % vom Rechenweg ab. Angaben und Begründung prüfen.")
+        berater = o.get("berater") or MARKE.get("berater", "Berater")
+        schritte.append({"text": o.get("preis_vorgabe_text") or f"Einschätzung von {berater} aus der Marktkenntnis vor Ort",
+                         "prozent": round(p_ber, 1)})
+        faktor = 1 + sum(s["prozent"] for s in schritte) / 100
     roh = ausgang * faktor
-    mitte = round(roh / 5000) * 5000
+    mitte = round((vorgabe or roh) / 5000) * 5000
     sp = o.get("spanne_prozent", 6.0) / 100
     unten = math.floor(mitte * (1 - sp) / 5000) * 5000
     oben = math.ceil(mitte * (1 + sp) / 5000) * 5000
@@ -329,6 +340,39 @@ def anteil_svg(boden, gesamt, w=640, h=64):
 
 
 # ---------------------------------------------------------------- HTML
+def _datei(p):
+    """Pfad relativ zum Aufrufort, zur Skill-Wurzel oder zur Ausgabe auflösen."""
+    for kand in (p, os.path.join(HIER, p), os.path.join(AUSGABE, os.path.basename(p))):
+        if os.path.isfile(kand):
+            return os.path.abspath(kand)
+    return None
+
+
+def titelbild(o):
+    """Bild für das Deckblatt: eigenes Foto vor Straßenansicht. Liefert (base64, Bildunterschrift, MIME) oder None."""
+    if o.get("foto"):
+        p = _datei(o["foto"])
+        if not p:
+            raise SystemExit(f"Foto {o['foto']!r} nicht gefunden")
+        unter = o.get("foto_quelle") or "Ihr Haus"
+    elif o.get("strassenansicht"):
+        p = _datei(o["strassenansicht"])
+        if not p:
+            raise SystemExit(f"Straßenansicht {o['strassenansicht']!r} nicht gefunden, erst scripts/strassenansicht.py laufen lassen")
+        info = {}
+        ip = os.path.splitext(p)[0] + ".json"
+        if os.path.isfile(ip):
+            info = json.load(open(ip))
+        d = info.get("datum", "")
+        wann = f", Aufnahme {d[5:7]}/{d[:4]}" if len(d) >= 7 else ""
+        rechte = info.get("copyright") or "© Google"
+        unter = f"Straßenansicht · Google Street View{wann} · {rechte}"
+    else:
+        return None
+    mime = "image/png" if p.lower().endswith(".png") else "image/jpeg"
+    return b64(p), unter, mime
+
+
 def baue_html(r):
     o, seg, typ = r["o"], r["seg"], r["typ"]
     E = html.escape
@@ -345,6 +389,14 @@ def baue_html(r):
         d = (b26["brw"] / b24["brw"] - 1) * 100
         brw_trend = f"{'+' if d >= 0 else '−'}{eur(abs(d), 1)} % seit 2024"
     beispiel = '<div class="stempel">Beispiel</div>' if o.get("beispiel") else ""
+    tb = titelbild(o)
+    if tb:
+        bild_html = (f'<figure class="titelbild"><img src="data:{tb[2]};base64,{tb[0]}" alt="Ansicht {E(adresse)}">'
+                     f'<figcaption>{E(tb[1])}</figcaption></figure>')
+        kopf_auf, kopf_zu, titel_klasse = '<div class="titel-kopf"><div>', f'</div>{bild_html}</div>', "titel mit-bild"
+    else:
+        kopf_auf = kopf_zu = ""
+        titel_klasse = "titel"
 
     def fuss(n):
         return (f'<div class="fuss"><span>{E(mk["name"])} · Marktwert-Einschätzung · {E(adresse)}, {E(ort)}</span>'
@@ -352,17 +404,19 @@ def baue_html(r):
 
     # ---- Seite 1
     s1 = f'''
-<section class="seite titel">
+<section class="seite {titel_klasse}">
   <div class="kopfband">
     <img class="logo" src="data:image/png;base64,{logo_hell}" alt="{E(mk["name"])}">
     <div class="kopf-r">Marktwert-Einschätzung<br>Stand {E(o["datum"])}</div>
   </div>
   {beispiel}
   <div class="titel-inhalt">
+    {kopf_auf}
     <div class="kicker">{E(mk["methode"])} · amtliche Vergleichsdaten</div>
     <h1>Was Ihr Haus in {E(o["ortsteil"])} heute wert ist</h1>
     <p class="objektzeile">{E(typ["name"])} · {E(adresse)} · {E(ort)}<br>
        Baujahr {o["baujahr"]} · {eur(o["wohnflaeche"])} m² Wohnfläche · {eur(o["grundstueck"])} m² Grundstück</p>
+    {kopf_zu}
 
     <div class="wertkarte">
       <div class="wk-label">Marktwert-Spanne</div>
