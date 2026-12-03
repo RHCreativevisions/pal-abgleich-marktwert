@@ -22,7 +22,9 @@ def baue_web(r, pdf_name=None):
     f = M.UMRECHNUNG_WF_WGF
     adresse = f"{o['strasse']}{' ' + str(o['hausnummer']) if o.get('hausnummer') else ''}"
     ort = f"{o['plz']} Berlin-{o['ortsteil']}"
-    lage_txt = {"gut": "gute und sehr gute Wohnlage", "em": "einfache und mittlere Wohnlage", "ges": "alle Wohnlagen"}[r["lage_key"]]
+    W = r.get("ist_wohnung")
+    ihr = "Ihre Wohnung" if W else "Ihr Haus"
+    lage_txt = {"gut": "gute und sehr gute Wohnlage", "em": "einfache und mittlere Wohnlage", "ges": "alle Wohnlagen"}.get(r["lage_key"], "")
     b26, b24 = r["brw"][2026], r["brw"].get(2024)
     trend = ""
     if b24:
@@ -41,22 +43,74 @@ def baue_web(r, pdf_name=None):
     titelbild = (f'<figure class="titelbild"><img src="data:{tb[2]};base64,{tb[0]}" alt="Ansicht {E(adresse)}">'
                  f'<figcaption>{E(tb[1])}</figcaption></figure>') if tb else ""
 
-    s_alle = r["seg_alle"]
-    zeilen = [("Ihre Vergleichsgruppe", f"{typ['kurz']}, Bj. {r['bj_label']}, {r['lage_kurz']} · {seg[0]} Verk.",
-               seg[7] / f, seg[8] / f, seg[9] / f)]
-    if r["lage_key"] != "ges":
-        zeilen.append(("Gleiche Bauart, alle Lagen", f"{typ['kurz']}, Bj. {r['bj_label']} · {s_alle[0]} Verk.",
-                       s_alle[7] / f, s_alle[8] / f, s_alle[9] / f))
-    if r["ab"]:
-        a = r["ab"]
-        zeilen.append((f"Alle Häuser {r['altbezirk']}", f"Ein- und Zweifamilienhäuser · {a[0]} Verk.", a[1], a[2], a[3]))
-    bh = M.BERLIN_HAUS
-    zeilen.append(("Alle Häuser Berlin", f"Ein- und Zweifamilienhäuser · {eur(bh[0])} Verk.", bh[1], bh[2], bh[3]))
-    chart = B.spannen_svg(zeilen, (r["qm_wf"], f"Ihr Haus · {eur(r['qm_wf'])} €/m²"))
+    if W:
+        w = r["wseg"]
+        zeilen = [("Ihre Vergleichsgruppe", f"Bj. {w['bj_label']} · {eur(seg[0])} Verk.", seg[1], seg[2], seg[3])]
+        for kurz, _, z in r["alternativ"]:
+            zeilen.append((kurz, f"{eur(z[0])} Verk.", z[1], z[2], z[3]))
+        if r["ab"]:
+            a = r["ab"]
+            zeilen.append((f"Alle Wohnungen {r['altbezirk']}", f"alle Baujahre · {eur(a[0])} Verk.", a[1], a[2], a[3]))
+        bw = M.BERLIN_WOHNUNG
+        zeilen.append(("Alle Wohnungen Berlin", f"alle Baujahre · {eur(bw[0])} Verk.", bw[1], bw[2], bw[3]))
+        zimmer_etage = ", ".join(x for x in [f"{o['zimmer']} Zimmer" if o.get("zimmer") else "", str(o.get("etage") or "")] if x)
+        nutzung = "vermietet" if r["vermietet"] else "bezugsfrei"
+        objekt_zusatz = E(" · ".join(x for x in [zimmer_etage.replace(", ", " · "), nutzung] if x))
+        if o.get("hausgeld"):
+            nutzung += f", Hausgeld {eur(o['hausgeld'])} € im Monat"
+        obj_kopf = [("Objektart", f"{typ['name']}, {M.WOHNUNGSARTEN[r['art']]}"), ("Baujahr", str(o["baujahr"])),
+                    ("Wohnfläche", f"{eur(o['wohnflaeche'])} m²"), ("Zimmer, Etage", zimmer_etage or "–"), ("Nutzung", nutzung)]
+        fakt1 = f'<div><b>Ø {eur(seg[3])} €/m²</b><span>amtliche Vergleichsgruppe 2025</span></div>'
+        block1_kopf = ('<h2>Ihre Wohnung und ihre Lage</h2><p class="lead">Bei Wohnungen entscheidet vor allem die Lage über den Preis je m². '
+                       'Der amtliche Bodenrichtwert zeigt, wie gefragt Ihre Gegend ist.</p>')
+        spanne = f" · Spanne {eur(seg[1])} bis {eur(seg[2])} €" if seg[1] else ""
+        vg_karten = (f'<div class="vg-karte haupt"><small>Ihre Vergleichsgruppe · {eur(seg[0])} Verkäufe 2025</small><b>Ø {eur(seg[3])} € je m² Wohnfläche</b>'
+                     f'<span>{E(w["titel"])}{spanne} · {w["seiten"]}</span></div>')
+        if r["ab"]:
+            vg_karten += (f'<div class="vg-karte"><small>Alle Wohnungen {E(r["altbezirk"])} · {eur(r["ab"][0])} Verkäufe</small>'
+                          f'<b>Ø {eur(r["ab"][3])} €/m²</b><span>alle Baujahre · S. 61</span></div>')
+        vg_karten += (f'<div class="vg-karte"><small>Mittlere Wohnfläche verkaufter Wohnungen</small>'
+                      f'<b>{eur(M.WOHNUNG_MITTLERE_FLAECHE, 1)} m²</b><span>Berlin 2025 · S. 59</span></div>')
+        chart_hinweis = (f"Grauer Balken = Preisspanne der verkauften Wohnungen, Strich = Mittelwert. Ohne Balken nennt der Bericht nur das Mittel. "
+                         f"Preise inklusive Anteil am Grundstück, {E(o['ortsteil'])} gehört im Marktbericht zum Bereich {E(r['region'])}.")
+        anp_lead = "Vermietung, Größe, Zustand und Etage Ihrer Wohnung"
+        basis_txt = f'{eur(o["wohnflaeche"])} m² Wohnfläche × Ø {eur(r["basis_qm"])} €/m²'
+        anteil = ""
+        quelle_teil = (f"Eigentumswohnungen je Altbezirk S. 61, Vergleichsgruppe {w['seiten']}, "
+                       f"Bereiche des Stadtgebiets {M.REGION_SEITE}, Wohnfläche S. 59.")
+    else:
+        s_alle = r["seg_alle"]
+        zeilen = [("Ihre Vergleichsgruppe", f"{typ['kurz']}, Bj. {r['bj_label']}, {r['lage_kurz']} · {seg[0]} Verk.",
+                   seg[7] / f, seg[8] / f, seg[9] / f)]
+        if r["lage_key"] != "ges":
+            zeilen.append(("Gleiche Bauart, alle Lagen", f"{typ['kurz']}, Bj. {r['bj_label']} · {s_alle[0]} Verk.",
+                           s_alle[7] / f, s_alle[8] / f, s_alle[9] / f))
+        if r["ab"]:
+            a = r["ab"]
+            zeilen.append((f"Alle Häuser {r['altbezirk']}", f"Ein- und Zweifamilienhäuser · {a[0]} Verk.", a[1], a[2], a[3]))
+        bh = M.BERLIN_HAUS
+        zeilen.append(("Alle Häuser Berlin", f"Ein- und Zweifamilienhäuser · {eur(bh[0])} Verk.", bh[1], bh[2], bh[3]))
+        objekt_zusatz = f'{eur(o["grundstueck"])} m² Grundstück'
+        obj_kopf = [("Objektart", typ["name"]), ("Baujahr", str(o["baujahr"])),
+                    ("Wohnfläche", f"{eur(o['wohnflaeche'])} m²"), ("Grundstück", f"{eur(o['grundstueck'])} m²"),
+                    ("Zimmer", str(o.get("zimmer", "–")))]
+        fakt1 = f'<div><b>{eur(b26["brw"])} €/m²</b><span>Bodenrichtwert 01.01.2026</span></div>'
+        block1_kopf = (f'<h2>Ihr Haus und sein Boden</h2>\n    <p class="lead">In Berlin steckt ein großer Teil des Hauswerts im Grundstück. '
+                       f'Deshalb beginnt der {E(mk["methode"])} beim amtlichen Bodenrichtwert Ihrer Lage.</p>')
+        vg_karten = (f'<div class="vg-karte haupt"><small>Ihre Vergleichsgruppe · {seg[0]} Verkäufe 2025</small><b>Ø {eur(seg[9] / f)} € je m² Wohnfläche</b>\n'
+                     f'        <span>{E(typ["titel"])}, Baujahr {E(r["bj_label"])}, {E(lage_txt)} · Spanne {eur(seg[7] / f)} bis {eur(seg[8] / f)} € · Ø Grundstück {eur(seg[3])} m²</span></div>\n'
+                     f'      <div class="vg-karte"><small>Alle Lagen · {s_alle[0]} Verkäufe</small><b>Ø {eur(s_alle[9] / f)} €/m²</b><span>gleiche Bauart und Baujahre</span></div>\n'
+                     f'      <div class="vg-karte"><small>Typischer Kaufpreis</small><b>{eur(r["typ_sp"][0])} bis {eur(r["typ_sp"][1])} €</b><span>{E(typ["kurz"])}, Baujahr {E(r["typ_bj"])}</span></div>')
+        chart_hinweis = "Grauer Balken = Preisspanne der verkauften Häuser, Strich = Mittelwert. Der Marktbericht weist Preise je m² Geschossfläche aus, umgerechnet mit dem amtlichen Faktor 0,81 auf Wohnfläche."
+        anp_lead = "Grundstück, Größe und Zustand Ihres Hauses"
+        basis_txt = f'rd. {eur(r["wgf"])} m² Geschossfläche × Ø {eur(r["basis_qm"])} €/m²'
+        t_boden = r["bodenwert"] / r["mitte"] * 100
+        anteil = (f'<h3>Wie sich der Wert zusammensetzt</h3>\n    <div class="anteil"><div class="boden" style="width:{t_boden:.1f}%">'
+                  f'Boden {eur(r["bodenwert"])} €</div><div class="haus">Gebäude {eur(r["mitte"] - r["bodenwert"])} €</div></div>')
+        quelle_teil = f"Häuser je Altbezirk S. 50, {E(typ['titel'])} {typ['seiten']}, Umrechnung Wohnfläche S. 49."
+    chart = B.spannen_svg(zeilen, (r["qm_wf"], f"{ihr} · {eur(r['qm_wf'])} €/m²"))
 
-    obj = [("Objektart", typ["name"]), ("Baujahr", str(o["baujahr"])),
-           ("Wohnfläche", f"{eur(o['wohnflaeche'])} m²"), ("Grundstück", f"{eur(o['grundstueck'])} m²"),
-           ("Zimmer", str(o.get("zimmer", "–"))), ("Ausstattung", ", ".join(o.get("ausstattung", [])) or "–"),
+    obj = obj_kopf + [("Ausstattung", ", ".join(o.get("ausstattung", [])) or "–"),
            ("Modernisiert", ", ".join(o.get("modernisiert", [])) or "–"),
            ("Im Original", ", ".join(o.get("im_original", [])) or "–"), ("Energieklasse", o.get("energieklasse", "–"))]
     obj_html = "".join(f"<div class='zeile'><dt>{E(k)}</dt><dd>{E(v)}</dd></div>" for k, v in obj)
@@ -68,7 +122,6 @@ def baue_web(r, pdf_name=None):
     summe = sum(s["prozent"] for s in r["schritte"])
     pos_mitte = (r["mitte"] - r["unten"]) / (r["oben"] - r["unten"]) * 100
     pos_start = (r["start"] - r["unten"]) / (r["oben"] - r["unten"]) * 100
-    t_boden = r["bodenwert"] / r["mitte"] * 100
     pdf_knopf = (f'<a class="knopf hell" href="{E(pdf_name)}" download>PDF herunterladen</a>' if pdf_name else "")
     beispiel = '<span class="stempel">Beispiel</span>' if o.get("beispiel") else ""
 
@@ -94,8 +147,8 @@ def baue_web(r, pdf_name=None):
 <section class="hero">
   <div class="innen">
     <div class="kicker">{E(mk["methode"])} · amtliche Vergleichsdaten {beispiel}</div>
-    <h1>Was Ihr Haus in {E(o["ortsteil"])} heute wert ist</h1>
-    <p class="objekt">{E(typ["name"])} · {E(adresse)}, {E(ort)}<br>Baujahr {o["baujahr"]} · {eur(o["wohnflaeche"])} m² Wohnfläche · {eur(o["grundstueck"])} m² Grundstück</p>
+    <h1>Was {ihr} in {E(o["ortsteil"])} heute wert ist</h1>
+    <p class="objekt">{E(typ["name"])} · {E(adresse)}, {E(ort)}<br>Baujahr {o["baujahr"]} · {eur(o["wohnflaeche"])} m² Wohnfläche · {objekt_zusatz}</p>
     {titelbild}
     <div class="wertkarte">
       <div class="label">Marktwert-Spanne</div>
@@ -108,8 +161,8 @@ def baue_web(r, pdf_name=None):
       </div>
     </div>
     <div class="fakten">
-      <div><b>{eur(b26["brw"])} €/m²</b><span>Bodenrichtwert 01.01.2026</span></div>
-      <div><b>{seg[0]} Verkäufe</b><span>amtliche Vergleichsgruppe 2025</span></div>
+      {fakt1}
+      <div><b>{eur(seg[0])} Verkäufe</b><span>amtliche Vergleichsgruppe 2025</span></div>
       <div><b>Wohnlage {E(r["wol"] or "–")}</b><span>Berliner Mietspiegel 2024</span></div>
     </div>
     <p class="fuer">Erstellt für {E(o["empfaenger"])} am {E(o["datum"])} von {E(mk["berater"])}</p>
@@ -119,8 +172,7 @@ def baue_web(r, pdf_name=None):
 <main class="innen">
   <section class="block">
     <div class="nr">01 · Objekt und Lage</div>
-    <h2>Ihr Haus und sein Boden</h2>
-    <p class="lead">In Berlin steckt ein großer Teil des Hauswerts im Grundstück. Deshalb beginnt der {E(mk["methode"])} beim amtlichen Bodenrichtwert Ihrer Lage.</p>
+    {block1_kopf}
     <div class="zwei">
       <dl class="daten">{obj_html}</dl>
       <div class="box">
@@ -131,38 +183,34 @@ def baue_web(r, pdf_name=None):
         <div class="klein">{E(trend)}. Der Gutachterausschuss leitet die Werte aus den Verkäufen des Vorjahres ab.</div>
       </div>
     </div>
-    <h3>Bodenrichtwerte rund um Ihr Haus</h3>
+    <h3>Bodenrichtwerte rund um {ihr}</h3>
     <div class="karte">{B.karte_svg(r)}</div>
-    <div class="legende"><span><i class="dot"></i>Lage Ihres Hauses</span><span><i class="sw"></i>Wohngebiet, dunkler = höherer Wert</span><span><i class="sw schraff"></i>Wald, Wasser, Gärten</span></div>
+    <div class="legende"><span><i class="dot"></i>Lage {"Ihrer Wohnung" if W else "Ihres Hauses"}</span><span><i class="sw"></i>Wohngebiet, dunkler = höherer Wert</span><span><i class="sw schraff"></i>Wald, Wasser, Gärten</span></div>
   </section>
 
   <section class="block">
     <div class="nr">02 · {E(mk["methode"])}, Schritt 1</div>
-    <h2>Was vergleichbare Häuser wirklich gekostet haben</h2>
-    <p class="lead">Jeder notarielle Kaufvertrag in Berlin geht an den Gutachterausschuss. Wir vergleichen Ihr Haus nur mit diesen tatsächlich gezahlten Preisen, nicht mit Angebotspreisen aus Portalen.</p>
+    <h2>Was vergleichbare {"Wohnungen" if W else "Häuser"} wirklich gekostet haben</h2>
+    <p class="lead">Jeder notarielle Kaufvertrag in Berlin geht an den Gutachterausschuss. Wir vergleichen {ihr} nur mit diesen tatsächlich gezahlten Preisen, nicht mit Angebotspreisen aus Portalen.</p>
     <div class="vg">
-      <div class="vg-karte haupt"><small>Ihre Vergleichsgruppe · {seg[0]} Verkäufe 2025</small><b>Ø {eur(seg[9] / f)} € je m² Wohnfläche</b>
-        <span>{E(typ["titel"])}, Baujahr {E(r["bj_label"])}, {E(lage_txt)} · Spanne {eur(seg[7] / f)} bis {eur(seg[8] / f)} € · Ø Grundstück {eur(seg[3])} m²</span></div>
-      <div class="vg-karte"><small>Alle Lagen · {s_alle[0]} Verkäufe</small><b>Ø {eur(s_alle[9] / f)} €/m²</b><span>gleiche Bauart und Baujahre</span></div>
-      <div class="vg-karte"><small>Typischer Kaufpreis</small><b>{eur(r["typ_sp"][0])} bis {eur(r["typ_sp"][1])} €</b><span>{E(typ["kurz"])}, Baujahr {E(r["typ_bj"])}</span></div>
+      {vg_karten}
     </div>
-    <h3>Ihr Haus im Vergleich · € je m² Wohnfläche</h3>
+    <h3>{ihr} im Vergleich · € je m² Wohnfläche</h3>
     <div class="chart-scroll"><div class="chart">{chart}</div></div>
-    <p class="klein">Grauer Balken = Preisspanne der verkauften Häuser, Strich = Mittelwert. Der Marktbericht weist Preise je m² Geschossfläche aus, umgerechnet mit dem amtlichen Faktor 0,81 auf Wohnfläche.</p>
+    <p class="klein">{chart_hinweis}</p>
   </section>
 
   <section class="block">
     <div class="nr">03 · {E(mk["methode"])}, Schritt 2 und 3</div>
-    <h2>Vom Durchschnitt zu Ihrem Haus</h2>
-    <p class="lead">Ein Mittelwert ist noch kein Preis. Wir passen ihn an Grundstück, Größe und Zustand Ihres Hauses an. Jede Anpassung steht hier offen.</p>
+    <h2>Vom Durchschnitt zu {"Ihrer Wohnung" if W else "Ihrem Haus"}</h2>
+    <p class="lead">Ein Mittelwert ist noch kein Preis. Wir passen ihn an {anp_lead} an. Jede Anpassung steht hier offen.</p>
     <div class="anp">
-      <div class="zeile basis"><span>Ausgangswert der Vergleichsgruppe<small>rd. {eur(r["wgf"])} m² Geschossfläche × Ø {eur(r["basis_qm"])} €/m²</small></span><b>{eur(r["ausgang"])} €</b></div>
+      <div class="zeile basis"><span>Ausgangswert der Vergleichsgruppe<small>{basis_txt}</small></span><b>{eur(r["ausgang"])} €</b></div>
       {anp}
       <div class="zeile summe"><span>Anpassungen gesamt</span><b>{'+' if summe >= 0 else '−'}{eur(abs(summe), 1)} %</b></div>
       <div class="zeile ergebnis"><span>Marktwert-Mitte</span><b>{eur(r["mitte"])} €</b></div>
     </div>
-    <h3>Wie sich der Wert zusammensetzt</h3>
-    <div class="anteil"><div class="boden" style="width:{t_boden:.1f}%">Boden {eur(r["bodenwert"])} €</div><div class="haus">Gebäude {eur(r["mitte"] - r["bodenwert"])} €</div></div>
+    {anteil}
     <div class="start-box">
       <div>
         <div class="box-k">Schritt 3 · Startpreis</div>
@@ -184,7 +232,7 @@ def baue_web(r, pdf_name=None):
     <div class="cta-text">
       <div class="box-k gold">Ihr nächster Schritt</div>
       <h2>Machen wir aus der Spanne Ihren Preis.</h2>
-      <p>Ich komme persönlich zu Ihnen nach {E(o["ortsteil"])}, schaue mir Ihr Haus an und sage Ihnen danach, was es wirklich wert ist. Unverbindlich und kostenlos.</p>
+      <p>Ich komme persönlich zu Ihnen nach {E(o["ortsteil"])}, schaue mir {ihr} an und sage Ihnen danach, was es wirklich wert ist. Unverbindlich und kostenlos.</p>
       <div class="knoepfe">
         <a class="knopf" href="{wa}">Termin per WhatsApp anfragen <span>→</span></a>
         <a class="knopf hell" href="{tel}">{E(mk["telefon_anzeige"])} anrufen</a>
@@ -197,7 +245,7 @@ def baue_web(r, pdf_name=None):
   <section class="block quellen">
     <h3>Quellen</h3>
     <ul>
-      <li>{E(M.QUELLE)}, Stand 31.07.2026, Berichtsjahr 2025, Lizenz dl-de/zero-2-0. Häuser je Altbezirk S. 50, {E(typ["titel"])} {typ["seiten"]}, Umrechnung Wohnfläche S. 49.</li>
+      <li>{E(M.QUELLE)}, Stand 31.07.2026, Berichtsjahr 2025, Lizenz dl-de/zero-2-0. {quelle_teil}</li>
       <li>Bodenrichtwerte zum 01.01.2024, 01.01.2025 und 01.01.2026, Gutachterausschuss für Grundstückswerte in Berlin, Geoportal Berlin, dl-de/zero-2-0.</li>
       <li>Wohnlagen nach Adressen zum Berliner Mietspiegel 2024, Geoportal Berlin. Die Mietspiegel-Wohnlage dient als Näherung für die Wohnlage im Marktbericht.</li>
     </ul>

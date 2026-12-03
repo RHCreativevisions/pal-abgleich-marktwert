@@ -131,3 +131,249 @@ def typische_spanne(typ, baujahr):
     if baujahr <= 1989:
         return t["1949-1989"], "1949 bis 1989"
     return t["ab1990"], "ab 1990"
+
+
+# ================================================================ Eigentumswohnungen
+# Alle Werte 2025, €/m² WOHNFLÄCHE (ohne Keller/Hobbyräume), Preis inkl. Grundstücksanteil.
+# Tupel: (anzahl, von, bis, mittel). von/bis None = Bericht nennt nur das gewichtete Mittel (Zeile „Gesamt“).
+
+# Bereiche des Stadtgebiets nach Abb. 14 (S. 23), ganze Ortsteile
+REGION = {}
+for _r, _ots in {
+    "City": ["Mitte", "Moabit", "Hansaviertel", "Tiergarten", "Prenzlauer Berg", "Friedrichshain", "Kreuzberg",
+             "Charlottenburg", "Halensee", "Wilmersdorf", "Schöneberg", "Friedenau", "Tempelhof", "Neukölln"],
+    "Nord": ["Wedding", "Gesundbrunnen", "Charlottenburg-Nord", "Reinickendorf", "Tegel", "Konradshöhe", "Heiligensee",
+             "Frohnau", "Hermsdorf", "Waidmannslust", "Lübars", "Wittenau", "Märkisches Viertel", "Borsigwalde",
+             "Pankow", "Blankenfelde", "Buch", "Französisch Buchholz", "Niederschönhausen", "Rosenthal", "Wilhelmsruh",
+             "Weißensee", "Blankenburg", "Heinersdorf", "Karow", "Stadtrandsiedlung Malchow"],
+    "Ost": ["Malchow", "Wartenberg", "Falkenberg", "Neu-Hohenschönhausen", "Alt-Hohenschönhausen", "Fennpfuhl",
+            "Lichtenberg", "Rummelsburg", "Friedrichsfelde", "Karlshorst", "Marzahn", "Biesdorf", "Kaulsdorf",
+            "Mahlsdorf", "Hellersdorf"],
+    "Südost": ["Alt-Treptow", "Plänterwald", "Baumschulenweg", "Johannisthal", "Niederschöneweide", "Altglienicke",
+               "Adlershof", "Bohnsdorf", "Oberschöneweide", "Köpenick", "Friedrichshagen", "Rahnsdorf", "Grünau",
+               "Müggelheim", "Schmöckwitz", "Britz", "Buckow", "Rudow", "Gropiusstadt", "Mariendorf", "Marienfelde",
+               "Lichtenrade"],
+    "Südwest": ["Westend", "Grunewald", "Schmargendorf", "Steglitz", "Lichterfelde", "Lankwitz", "Zehlendorf",
+                "Dahlem", "Nikolassee", "Wannsee", "Schlachtensee"],
+    "West": ["Spandau", "Haselhorst", "Siemensstadt", "Staaken", "Gatow", "Kladow", "Hakenfelde",
+             "Falkenhagener Feld", "Wilhelmstadt"],
+}.items():
+    for _o in _ots:
+        REGION[_o] = _r
+REGION_SEITE = "Abb. 14, S. 23"
+
+# S. 59 und S. 61
+WOHNUNG_BERLIN_MITTEL = 5511          # Ø aller Verkäufe 2025 €/m² WF (S. 59)
+WOHNUNG_MITTLERE_FLAECHE = 70.92      # m² (S. 59)
+# S. 61, Altbezirk bzw. Ortsteil: (anzahl, von, bis, mittel, mittel_2024), nach Ausreißerbereinigung 10 %
+ALTBEZIRK_WOHNUNG = {
+    "Mitte": (779, 3501, 15914, 9374, 7070), "Tiergarten": (301, 3097, 8477, 5486, 4906),
+    "Wedding": (307, 2546, 6078, 4197, 4104), "Friedrichshain": (832, 3844, 8060, 5887, 5957),
+    "Kreuzberg": (458, 3160, 8212, 5647, 5544), "Prenzlauer Berg": (663, 3911, 8656, 6300, 6161),
+    "Weißensee": (162, 3139, 7629, 5563, 5531), "Pankow": (540, 2751, 7673, 5194, 4415),
+    "Charlottenburg": (936, 3019, 7583, 5201, 5236), "Wilmersdorf": (761, 3251, 8009, 5547, 5440),
+    "Grunewald": (61, 4005, 8560, 6111, 5957), "Schmargendorf": (106, 3166, 7558, 5183, 4877),
+    "Spandau": (456, 1981, 4579, 3235, 3291), "Steglitz": (712, 2435, 6428, 4390, 4381),
+    "Zehlendorf": (271, 2833, 6892, 4768, 4638), "Dahlem": (57, 4400, 8340, 6427, 6689),
+    "Schöneberg": (677, 3253, 7566, 5421, 5238), "Tempelhof": (495, 2474, 5707, 4011, 3810),
+    "Neukölln": (500, 2200, 6776, 4425, 4301), "Treptow": (320, 2220, 6184, 4066, 4441),
+    "Köpenick": (711, 2158, 11841, 7134, 4658), "Marzahn": (45, 2336, 4500, 3372, 4222),
+    "Hellersdorf": (56, 1735, 5354, 3356, 3320), "Lichtenberg": (311, 2985, 6925, 4990, 4798),
+    "Rummelsburg": (41, 2948, 7789, 5538, 6823), "Hohenschönhausen": (104, 2227, 5059, 3494, 3404),
+    "Reinickendorf": (539, 2262, 5528, 3755, 3637),
+}
+BERLIN_WOHNUNG = (11110, 2347, 7999, 5017, 4796)
+ALTBEZIRK_WOHNUNG_HINWEIS = {
+    "Köpenick": "Im Altbezirk Köpenick wurden 2025 viele Mikroapartments über 10.000 €/m² verkauft, ohne sie liegt das Mittel bei 5.321 €/m² (S. 61).",
+}
+
+# 5.5.2.1 Weiterverkäufe von Wohnungen, die schon als Eigentumswohnung gebaut wurden (S. 64–66).
+# Bezugsfrei und vermietet gemischt, 2025 rd. 77 % bezugsfrei. Spalten em = einfach+mittel, gut = gut+sehr gut.
+_G = None
+WE_WEITERVERKAUF = {
+    "1949-1970": {"seiten": "S. 64–65",
+                  "City": {"em": (19, 3335, 6562, 5087), "gut": (13, 4832, 6275, 5435)},
+                  "Nord": {"em": (41, 2726, 4596, 3695), "gut": (6, 2953, 6031, 4497)},
+                  "Ost": {"em": None, "gut": None},
+                  "Südost": {"em": (41, 2789, 4550, 3712), "gut": None},
+                  "Südwest": {"em": (40, 2633, 5078, 3774), "gut": (66, 3333, 5888, 4623)},
+                  "West": {"em": (40, 2430, 4169, 3396), "gut": None},
+                  "Gesamt": {"em": (181, _G, _G, 3796), "gut": (85, _G, _G, 4738)}},
+    "1971-1990": {"seiten": "S. 65",
+                  "City": {"em": (16, 3529, 6425, 4779), "gut": (16, 4620, 6726, 5540)},
+                  "Nord": {"em": (21, 2937, 4533, 3723), "gut": (9, 2818, 4574, 3735)},
+                  "Ost": {"em": None, "gut": None},
+                  "Südost": {"em": (46, 2474, 4233, 3355), "gut": None},
+                  "Südwest": {"em": (38, 2690, 5083, 3908), "gut": (76, 3034, 6538, 4806)},
+                  "West": {"em": (17, 2802, 4079, 3497), "gut": None},
+                  "Gesamt": {"em": (138, _G, _G, 3746), "gut": (102, _G, _G, 4819)}},
+    "ab1991": {"seiten": "S. 66",
+               "City": {"em": (237, 5108, 9633, 7507), "gut": (608, 4461, 16604, 10531)},
+               "Nord": {"em": (182, 2140, 6753, 4283), "gut": (15, 3994, 7163, 5572)},
+               "Ost": {"em": (92, 2670, 5653, 4197), "gut": (6, 2151, 4975, 3983)},
+               "Südost": {"em": (202, 3026, 5915, 4467), "gut": (20, 3898, 6437, 5254)},
+               "Südwest": {"em": (49, 3667, 6650, 5108), "gut": (67, 4042, 8775, 6303)},
+               "West": {"em": (28, 2478, 5207, 3648), "gut": None},
+               "Gesamt": {"em": (790, _G, _G, 5316), "gut": (716, _G, _G, 9829)}},
+}
+WE_WEITERVERKAUF_BEZUGSFREI_ANTEIL = 0.77  # S. 64
+WE_WEITERVERKAUF_MITTEL_KAUFPREIS = 451932  # S. 64
+
+# 5.5.3.1 Umgewandelte frühere Mietwohnungen, Altbau nach Bereich (S. 67–68): v = vermietet, b = bezugsfrei
+UMG_ALTBAU = {
+    "bis1919": {"seiten": "S. 67", "label": "bis 1919",
+                "City": {"v": (669, 2844, 5788, 4270), "b": (1726, 4346, 7920, 6082)},
+                "Nord": {"v": (94, 2173, 4682, 3370), "b": (186, 3500, 5890, 4645)},
+                "Ost": {"v": (20, 2568, 4418, 3414), "b": (42, 3797, 5691, 4713)},
+                "Südost": {"v": (51, 2123, 4364, 3114), "b": (60, 3202, 6129, 4745)},
+                "Südwest": {"v": (53, 1957, 5245, 3478), "b": (133, 3800, 7478, 5650)},
+                "West": {"v": (17, 1432, 3790, 2742), "b": (30, 2371, 4552, 3407)},
+                "Gesamt": {"v": (904, _G, _G, 4017), "b": (2177, _G, _G, 5833)}},
+    "1920-1948": {"seiten": "S. 68", "label": "1920 bis 1948",
+                  "City": {"v": (101, 2244, 4862, 3446), "b": (182, 3890, 6943, 5382)},
+                  "Nord": {"v": (70, 2146, 3797, 2940), "b": (118, 2928, 5261, 3978)},
+                  "Ost": {"v": (12, 2706, 4164, 3457), "b": (32, 3921, 5429, 4648)},
+                  "Südost": {"v": (64, 2208, 3583, 2844), "b": (59, 3119, 4629, 3940)},
+                  "Südwest": {"v": (66, 2048, 4629, 3251), "b": (131, 3849, 6181, 5007)},
+                  "West": {"v": (24, 1797, 3494, 2674), "b": (24, 3079, 4309, 3665)},
+                  "Gesamt": {"v": (337, _G, _G, 3134), "b": (546, _G, _G, 4714)}},
+}
+UMG_MITTEL_KAUFPREIS = 344145  # S. 67
+
+# Umgewandelt ab 1949, freifinanziert, sozialer Wohnungsbau: Gebiet City/restl × Wohnlage × v/b (S. 68–71)
+UMG_NEU = {
+    "1949-1970": {"seiten": "S. 68–69",
+                  "City": {"einfach": {"v": (7, 2252, 4726, 3500), "b": (7, 3691, 6448, 5153)},
+                           "mittel": {"v": (34, 2744, 5232, 4031), "b": (50, 4200, 6842, 5548)},
+                           "gut": {"v": (38, 2633, 5865, 3983), "b": (96, 4792, 6964, 5907)}},
+                  "restl": {"einfach": {"v": (7, 1935, 3018, 2762), "b": (17, 2938, 4023, 3436)},
+                            "mittel": {"v": (22, 2826, 4107, 3337), "b": (37, 3120, 5531, 4324)},
+                            "gut": {"v": (10, 2679, 5681, 4166), "b": (21, 3124, 6170, 4662)}},
+                  "Gesamt": {"v": (118, _G, _G, 3791), "b": (228, _G, _G, 5249)}},
+    "1971-1990": {"seiten": "S. 69",
+                  "City": {"einfach": {"v": (3, 3464, 6119, 4579), "b": (14, 3333, 6852, 5013)},
+                           "mittel": {"v": (9, 2473, 6464, 4189), "b": (32, 4375, 7182, 5855)},
+                           "gut": {"v": (5, 2838, 5173, 4270), "b": (11, 4905, 6722, 5523)}},
+                  "restl": {"einfach": {"v": (10, 2543, 3801, 3055), "b": (25, 2753, 4674, 3660)},
+                            "mittel": {"v": (7, 2451, 4082, 3219), "b": (39, 2596, 4858, 3581)},
+                            "gut": {"v": (32, 901, 4186, 2430), "b": (43, 3582, 5828, 4692)}},
+                  "Gesamt": {"v": (66, _G, _G, 3085), "b": (164, _G, _G, 4581)}},
+    "ab1991": {"seiten": "S. 70",
+               "City": {"einfach": {"v": None, "b": None},
+                        "mittel": {"v": (4, 4126, 6712, 5431), "b": (8, 4765, 7600, 5757)},
+                        "gut": {"v": (7, 3516, 6809, 4829), "b": (15, 5802, 8696, 7357)}},
+               "restl": {"einfach": {"v": (4, 2042, 3016, 2454), "b": (8, 3584, 4404, 4016)},
+                         "mittel": {"v": (11, 2651, 4828, 3857), "b": (27, 3255, 4995, 4147)},
+                         "gut": {"v": (6, 1518, 9111, 3818), "b": (8, 2718, 9621, 5855)}},
+               "Gesamt": {"v": (33, _G, _G, 4118), "b": (68, _G, _G, 5263)}},
+    "sozial": {"seiten": "S. 70–71",
+               "City": {"einfach": {"v": (12, 1858, 4861, 3450), "b": (32, 3131, 6737, 4930)},
+                        "mittel": {"v": (38, 2513, 5239, 3788), "b": (120, 3952, 6276, 5058)},
+                        "gut": {"v": (49, 2295, 5643, 3820), "b": (137, 4429, 6831, 5620)}},
+               "restl": {"einfach": {"v": (77, 1895, 3502, 2631), "b": (248, 2883, 4508, 3674)},
+                         "mittel": {"v": (59, 1775, 3832, 2762), "b": (119, 2742, 4790, 3764)},
+                         "gut": {"v": (23, 2459, 5474, 3935), "b": (58, 3493, 5701, 4476)}},
+               "Gesamt": {"v": (258, _G, _G, 3212), "b": (714, _G, _G, 4416)}},
+}
+# Plattenbauten 1960–1990 im östlichen Stadtgebiet (S. 71), nur einfache und mittlere Wohnlage
+PLATTENBAU = {"einfach": {"v": (18, 2174, 3438, 2840), "b": (49, 2630, 3904, 3262)},
+              "mittel": {"v": (35, 2457, 4144, 3212), "b": (100, 2740, 5873, 4057)},
+              "Gesamt": {"v": (53, _G, _G, 3086), "b": (149, _G, _G, 3796)}}
+# Ausgebaute Dachgeschosse, Weiterverkäufe (S. 72), überwiegend bezugsfrei
+DACHGESCHOSS = {"City": (141, 4287, 9516, 6777), "restl": (81, 2503, 5998, 4099)}
+
+WOHNUNGSARTEN = {
+    "eigentum": "als Eigentumswohnung gebaut",
+    "umgewandelt": "umgewandelte frühere Mietwohnung",
+    "sozial": "umgewandelt, früher sozialer Wohnungsbau",
+    "plattenbau": "Plattenbau (komplexer Wohnungsbau 1960–1990)",
+    "dachgeschoss": "ausgebautes Dachgeschoss",
+}
+
+
+def _ok(z, mind=5):
+    return z is not None and z[0] >= mind
+
+
+def wohnung_segment(region, baujahr, wol, art, vermietet):
+    """Wählt die amtliche Vergleichsgruppe für eine Eigentumswohnung.
+
+    Liefert dict(seg, titel, seiten, gemischt, hinweis, alternativ=[(kurz, lang, seg), ...]).
+    gemischt=True heißt, die Gruppe trennt nicht nach vermietet/bezugsfrei (Zu- oder Abschlag nötig).
+    """
+    wl = {"sehr gut": "gut"}.get(wol, wol) or "mittel"
+    vb = "v" if vermietet else "b"
+    vb_txt = "vermietet" if vermietet else "bezugsfrei"
+    vb_anders = "b" if vermietet else "v"
+    vb_anders_txt = "bezugsfrei" if vermietet else "vermietet"
+    city = "City" if region == "City" else "restl"
+    city_txt = "City (innerhalb S-Bahn-Ring)" if region == "City" else "übriges Stadtgebiet"
+    hinweis, alt = None, []
+    adj = {"einfach": "einfache", "mittel": "mittlere", "gut": "gute"}
+
+    if art == "dachgeschoss":
+        seg = DACHGESCHOSS[city]
+        return dict(seg=seg, titel=f"Ausgebaute Dachgeschosse, Weiterverkäufe, {city_txt}", seiten="S. 72",
+                    gemischt=False, hinweis="Überwiegend bezugsfrei verkauft, alle Baujahre.",
+                    alternativ=[(f"Dachgeschosse, {'übrige Stadt' if city == 'City' else 'City'}",
+                                 f"Ausgebaute Dachgeschosse, Weiterverkäufe, {'übriges Stadtgebiet' if city == 'City' else 'City (innerhalb S-Bahn-Ring)'}",
+                                 DACHGESCHOSS["restl" if city == "City" else "City"])], bj_label="alle Baujahre")
+    if baujahr <= 1948:
+        k = "bis1919" if baujahr <= 1919 else "1920-1948"
+        t = UMG_ALTBAU[k]
+        seg = t[region][vb]
+        bereich = f"Bereich {region}"
+        if not _ok(seg):
+            seg, hinweis, bereich = t["Gesamt"][vb], "Zu wenige Kauffälle im Bereich, daher ganz Berlin.", "ganz Berlin"
+        alt = [(f"Gleiche Gruppe, {vb_anders_txt}", f"Altbauwohnungen Baujahr {t['label']}, Bereich {region}, {vb_anders_txt}",
+                t[region][vb_anders])]
+        return dict(seg=seg, titel=f"Altbauwohnungen Baujahr {t['label']}, {bereich}, {vb_txt}",
+                    seiten=t["seiten"], gemischt=False, hinweis=hinweis, alternativ=alt, bj_label=t["label"])
+    if art == "plattenbau":
+        w = wl if wl in ("einfach", "mittel") else "mittel"
+        seg = PLATTENBAU[w][vb]
+        if not _ok(seg):
+            seg, hinweis = PLATTENBAU["Gesamt"][vb], "Zu wenige Kauffälle in der Wohnlage, daher alle Lagen."
+            w = "alle"
+        lage_txt = "alle Wohnlagen" if w == "alle" else f"{adj[w]} Wohnlage"
+        return dict(seg=seg, titel=f"Plattenbauwohnungen 1960–1990, {lage_txt}, {vb_txt}", seiten="S. 71",
+                    gemischt=False, hinweis=hinweis, alternativ=[(f"Gleiche Gruppe, {vb_anders_txt}", f"Plattenbauwohnungen 1960–1990, {lage_txt}, {vb_anders_txt}",
+                                                                    PLATTENBAU.get(w, {}).get(vb_anders))],
+                    bj_label="1960 bis 1990")
+    bj = "1949-1970" if baujahr <= 1970 else "1971-1990" if baujahr <= 1990 else "ab1991"
+    bj_label = {"1949-1970": "1949 bis 1970", "1971-1990": "1971 bis 1990", "ab1991": "ab 1991"}[bj]
+    if art in ("umgewandelt", "sozial"):
+        t = UMG_NEU["sozial" if art == "sozial" else bj]
+        seg = t[city][wl][vb]
+        ort_txt = f"{city_txt}, {adj[wl]} Wohnlage"
+        if not _ok(seg):
+            seg, hinweis = t["Gesamt"][vb], "Zu wenige Kauffälle in Gebiet und Wohnlage, daher ganz Berlin."
+            ort_txt = "ganz Berlin, alle Wohnlagen"
+        art_txt = "frühere Sozialwohnungen" if art == "sozial" else f"umgewandelte Mietwohnungen Baujahr {bj_label}"
+        alt = [(f"Gleiche Gruppe, {vb_anders_txt}", f"Gleiche Gruppe ({city_txt}, {adj[wl]} Wohnlage), {vb_anders_txt}",
+                t[city][wl][vb_anders])]
+        return dict(seg=seg, titel=f"{art_txt[0].upper() + art_txt[1:]}, {ort_txt}, {vb_txt}",
+                    seiten=t["seiten"], gemischt=False, hinweis=hinweis, alternativ=alt,
+                    bj_label="ab 1950" if art == "sozial" else bj_label)
+    # Standard: als Eigentumswohnung gebaut, Weiterverkauf
+    t = WE_WEITERVERKAUF[bj]
+    lk = "gut" if wl == "gut" else "em"
+    lk_txt = {"gut": "gute Wohnlage", "em": "einfache/mittlere Wohnlage"}[lk]
+    seg = t[region][lk]
+    bereich = f"Bereich {region}"
+    if not _ok(seg):
+        anders = "em" if lk == "gut" else "gut"
+        if _ok(t[region][anders]):
+            seg = t[region][anders]
+            hinweis = f"Zu wenige Kauffälle in {lk_txt}, daher die andere Lageklasse im Bereich {region}."
+            lk_txt = {"gut": "gute Wohnlage", "em": "einfache/mittlere Wohnlage"}[anders]
+        else:
+            seg = t["Gesamt"][lk]
+            hinweis = f"Im Bereich {region} zu wenige Kauffälle dieser Art, daher ganz Berlin."
+            bereich = "ganz Berlin"
+    anders = "em" if lk == "gut" else "gut"
+    anders_txt = "gute Wohnlage" if anders == "gut" else "einfache/mittlere Wohnlage"
+    alt = [(f"Gleiches Baujahr, {'gute' if anders == 'gut' else 'einf./mittl.'} Lage",
+            f"Eigentumswohnungen Baujahr {bj_label}, Weiterverkäufe, Bereich {region}, {anders_txt}", t[region][anders])]
+    return dict(seg=seg, titel=f"Eigentumswohnungen Baujahr {bj_label}, Weiterverkäufe, {bereich}, {lk_txt}",
+                seiten=t["seiten"], gemischt=True, hinweis=hinweis, alternativ=alt, bj_label=bj_label)

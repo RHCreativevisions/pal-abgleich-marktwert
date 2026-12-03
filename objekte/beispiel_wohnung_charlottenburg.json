@@ -1,0 +1,27 @@
+{
+  "beispiel": true,
+  "empfaenger": "Familie Muster",
+  "datum": "03.12.2026",
+  "typ": "wohnung",
+  "strasse": "Pestalozzistraße",
+  "hausnummer": null,
+  "plz": "10625",
+  "ortsteil": "Charlottenburg",
+  "baujahr": 1905,
+  "wohnungsart": "umgewandelt",
+  "vermietet": false,
+  "wohnflaeche": 82,
+  "zimmer": 3,
+  "etage": "2. OG, Vorderhaus",
+  "hausgeld": 390,
+  "ausstattung": ["Balkon", "Dielenboden", "Stuck", "Kellerabteil"],
+  "modernisiert": ["Bad 2017", "Elektrik 2017"],
+  "im_original": ["Kastendoppelfenster"],
+  "energieklasse": "E",
+  "anpassungen": [
+    {"text": "Bad und Elektrik 2017 erneuert", "prozent": 3.0},
+    {"text": "Balkon zur ruhigen Seite", "prozent": 1.5},
+    {"text": "Fenster im Original, Energieklasse E", "prozent": -3.0}
+  ],
+  "spanne_prozent": 6.0
+}
